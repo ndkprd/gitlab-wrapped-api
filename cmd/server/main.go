@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"gitlab.com/ndkprd/gitlab-wrapped-api/internal/config"
+	"gitlab.com/ndkprd/gitlab-wrapped-api/internal/server"
 )
 
 func main() {
@@ -30,15 +31,12 @@ func main() {
 		defer logFile.Close()
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
-
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           mux,
+		Handler:           server.New(cfg),
 		ReadHeaderTimeout: 10 * time.Second,
+		// Above the 60s stats deadline so a 504 can still be written.
+		WriteTimeout: 75 * time.Second,
 	}
 	if err := run(srv, cfg); err != nil {
 		log.Error().Str("event", "server_failed").Err(err).Send()
