@@ -1,0 +1,21 @@
+# Project Roadmap
+
+## Milestones
+- 001-gitlab-wrapped-api-and-web: Go stats API (plan: `../.agents/plans/001-gitlab-wrapped-api-and-web.md`)
+
+## In Progress
+
+## Up Next
+- [ ] Task 2: Scaffold Go module, config, and server skeleton [milestone: 001]
+- [ ] Task 3: Implement GitLab REST client [milestone: 001]
+- [ ] Task 4: Implement stats computation (pure functions) [milestone: 001]
+- [ ] Task 5: Add HTTP handlers, cache, CORS, and orchestration [milestone: 001]
+- [ ] Task 6: Write OpenAPI spec and Scalar docs page [milestone: 001]
+- [ ] Task 7: Containerize the API and write its README [milestone: 001]
+
+## Backlog
+
+## Blocked
+
+## Completed
+- [x] Task 1: Init both repos with tracking and tooling [milestone: 001] ✅ 2026-12-04
