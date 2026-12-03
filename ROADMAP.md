@@ -4,7 +4,6 @@
 - 001-gitlab-wrapped-api-and-web: Go stats API (plan: `../.agents/plans/001-gitlab-wrapped-api-and-web.md`)
 
 ## In Progress
-- [-] Task 5: Add HTTP handlers, cache, CORS, and orchestration [milestone: 001] 🏗️ 2026-12-04
 
 ## Up Next
 - [ ] Task 6: Write OpenAPI spec and Scalar docs page [milestone: 001]
@@ -15,6 +14,7 @@
 ## Blocked
 
 ## Completed
+- [x] Task 5: Add HTTP handlers, cache, CORS, and orchestration [milestone: 001] ✅ 2026-12-04
 - [x] Task 4: Implement stats computation (pure functions) [milestone: 001] ✅ 2026-12-04
 - [x] Task 3: Implement GitLab REST client [milestone: 001] ✅ 2026-12-04
 - [x] Task 2: Scaffold Go module, config, and server skeleton [milestone: 001] ✅ 2026-12-04
