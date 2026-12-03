@@ -37,21 +37,21 @@ func (f *fakeGitLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/v4/users":
 		f.userLookups.Add(1)
 		if !strings.EqualFold(r.URL.Query().Get("username"), "jdoe") {
-			fmt.Fprint(w, `[]`)
+			_, _ = fmt.Fprint(w, `[]`)
 			return
 		}
-		fmt.Fprint(w, `[{"id":1,"username":"jdoe","name":"Jane Doe","state":"active","avatar_url":"https://gitlab.test/a.png","web_url":"https://gitlab.test/jdoe"}]`)
+		_, _ = fmt.Fprint(w, `[{"id":1,"username":"jdoe","name":"Jane Doe","state":"active","avatar_url":"https://gitlab.test/a.png","web_url":"https://gitlab.test/jdoe"}]`)
 	case "/api/v4/users/1/events":
-		fmt.Fprint(w, `[
+		_, _ = fmt.Fprint(w, `[
 			{"action_name":"pushed to","project_id":10,"created_at":"2026-03-03T10:00:00Z","push_data":{"commit_count":5}},
 			{"action_name":"accepted","target_type":"MergeRequest","project_id":10,"created_at":"2026-03-04T10:00:00Z"}
 		]`)
 	case "/api/v4/users/1/projects":
-		fmt.Fprint(w, `[{"id":10,"name":"api","path_with_namespace":"jdoe/api","web_url":"https://gitlab.test/jdoe/api","star_count":7}]`)
+		_, _ = fmt.Fprint(w, `[{"id":10,"name":"api","path_with_namespace":"jdoe/api","web_url":"https://gitlab.test/jdoe/api","star_count":7}]`)
 	case "/api/v4/projects/10":
-		fmt.Fprint(w, `{"id":10,"name":"api","path_with_namespace":"jdoe/api","web_url":"https://gitlab.test/jdoe/api"}`)
+		_, _ = fmt.Fprint(w, `{"id":10,"name":"api","path_with_namespace":"jdoe/api","web_url":"https://gitlab.test/jdoe/api"}`)
 	case "/api/v4/projects/10/languages":
-		fmt.Fprint(w, `{"Go":80.5,"Shell":19.5}`)
+		_, _ = fmt.Fprint(w, `{"Go":80.5,"Shell":19.5}`)
 	default:
 		http.NotFound(w, r)
 	}
@@ -131,7 +131,7 @@ func TestStatsErrors(t *testing.T) {
 		}
 	}
 	blocked := func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `[{"id":1,"username":"jdoe","state":"blocked"}]`)
+		_, _ = fmt.Fprint(w, `[{"id":1,"username":"jdoe","state":"blocked"}]`)
 	}
 	tests := []struct {
 		name           string

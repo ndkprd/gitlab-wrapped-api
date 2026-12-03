@@ -24,10 +24,10 @@ const docsPage = `<!doctype html>
 
 func handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/yaml")
-	w.Write(openAPISpec)
+	_, _ = w.Write(openAPISpec)
 }
 
 func handleDocs(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(docsPage))
+	_, _ = w.Write([]byte(docsPage))
 }

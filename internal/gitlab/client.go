@@ -154,7 +154,8 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 	if err != nil {
 		return nil, fmt.Errorf("gitlab: GET %s: %w", path, err)
 	}
-	defer resp.Body.Close()
+	// Read-only body: a close error has nothing left to lose.
+	defer func() { _ = resp.Body.Close() }()
 
 	switch {
 	case resp.StatusCode == http.StatusNotFound:

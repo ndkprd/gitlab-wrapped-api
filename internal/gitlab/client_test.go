@@ -36,7 +36,7 @@ func TestUserEventsFollowsPagination(t *testing.T) {
 		if page < 3 {
 			w.Header().Set("X-Next-Page", strconv.Itoa(page+1))
 		}
-		fmt.Fprintf(w, `[{"action_name":"pushed to","project_id":%d,"created_at":"2026-03-01T10:00:00Z","push_data":{"commit_count":2}}]`, page)
+		_, _ = fmt.Fprintf(w, `[{"action_name":"pushed to","project_id":%d,"created_at":"2026-03-01T10:00:00Z","push_data":{"commit_count":2}}]`, page)
 	})
 
 	after := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
@@ -58,7 +58,7 @@ func TestFindUserEmptyListIsNotFound(t *testing.T) {
 		if r.URL.Query().Get("username") != "ghost" {
 			t.Errorf("username query = %q", r.URL.Query().Get("username"))
 		}
-		fmt.Fprint(w, `[]`)
+		_, _ = fmt.Fprint(w, `[]`)
 	})
 	if _, err := client.FindUser(context.Background(), "ghost"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("FindUser() error = %v, want ErrNotFound", err)

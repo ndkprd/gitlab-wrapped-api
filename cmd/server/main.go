@@ -28,7 +28,7 @@ func main() {
 		log.Fatal().Str("event", "log_file_open_failed").Err(err).Send()
 	}
 	if logFile != nil {
-		defer logFile.Close()
+		defer func() { _ = logFile.Close() }()
 	}
 
 	srv := &http.Server{
