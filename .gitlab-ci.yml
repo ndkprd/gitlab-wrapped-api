@@ -1,0 +1,13 @@
+---
+# Pipeline from endekasoft/ci: MR = lint, tests, scans, image build;
+# tag = image push, Trivy scan, GitLab Release.
+# endekasoft/ci has no release tags yet, so both refs track main.
+# Pin both to the same tag once endekasoft/ci publishes one.
+
+include:
+  - project: endekasoft/ci
+    ref: main
+    file: /gitlab-ci/docker.gitlab-ci.yml
+
+variables:
+  PIPELINE_REF: main
