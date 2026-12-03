@@ -4,9 +4,9 @@
 - 001-gitlab-wrapped-api-and-web: Go stats API (plan: `../.agents/plans/001-gitlab-wrapped-api-and-web.md`)
 
 ## In Progress
+- [-] Task 2: Scaffold Go module, config, and server skeleton [milestone: 001] 🏗️ 2026-12-04
 
 ## Up Next
-- [ ] Task 2: Scaffold Go module, config, and server skeleton [milestone: 001]
 - [ ] Task 3: Implement GitLab REST client [milestone: 001]
 - [ ] Task 4: Implement stats computation (pure functions) [milestone: 001]
 - [ ] Task 5: Add HTTP handlers, cache, CORS, and orchestration [milestone: 001]
