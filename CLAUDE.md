@@ -1,3 +1,5 @@
+Agent guide (layout, commands, conventions): see [AGENTS.md](AGENTS.md).
+
 ## Roadmap Management
 
 Always read ROADMAP.md at the start of every session before doing anything else.

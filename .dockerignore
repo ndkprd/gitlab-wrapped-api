@@ -1,0 +1,6 @@
+.git
+.envrc
+.env
+bin
+*.log
+coverage.out

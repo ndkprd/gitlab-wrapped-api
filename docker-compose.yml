@@ -1,0 +1,8 @@
+services:
+  api:
+    build: .
+    image: gitlab-wrapped-api
+    env_file: .env
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
