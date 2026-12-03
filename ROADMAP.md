@@ -14,6 +14,8 @@
 
 ## Completed
 
+- [x] v0.1.1: fix v0.1.0 CI lint findings (errcheck, markdownlint)
+  ✅ 2026-12-04
 - [x] Task 7: Containerize the API and write its README [milestone: 001] ✅ 2026-12-04
 - [x] Task 6: Write OpenAPI spec and Scalar docs page [milestone: 001]
   ✅ 2026-12-04 (Redocly lint verified manually by the user: valid,
