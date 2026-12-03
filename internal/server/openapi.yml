@@ -1,0 +1,338 @@
+openapi: 3.1.0
+info:
+  title: GitLab Wrapped API
+  version: 0.1.0
+  description: |
+    Summarises one GitLab user's activity for the configured year (`GITLAB_WRAPPED_YEAR`),
+    Spotify-Wrapped style.
+
+    Visibility: every number, project name, and link comes from what the server's GitLab token
+    can see, private projects included. Anyone who can reach this API can read that data.
+
+    GitLab deletes user events older than 3 years, so older years come back empty or partial.
+servers:
+  - url: /
+security: []
+tags:
+  - name: stats
+    description: Yearly activity summary.
+  - name: meta
+    description: Health and documentation.
+paths:
+  /api/stats:
+    get:
+      tags: [stats]
+      operationId: getStats
+      summary: Get a user's yearly GitLab stats
+      description: |
+        Results are cached for 15 minutes per username (case-insensitive). A private profile or a
+        quiet year both return 200 with zero values.
+      parameters:
+        - name: username
+          in: query
+          required: true
+          description: GitLab username.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$'
+          example: jdoe
+      responses:
+        '200':
+          description: Stats for the configured year.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stats'
+              example:
+                year: 2026
+                user:
+                  username: jdoe
+                  name: Jane Doe
+                  avatarUrl: https://gitlab.com/uploads/-/system/user/avatar/1/avatar.png
+                  webUrl: https://gitlab.com/jdoe
+                longestStreak: 12
+                totalCommits: 734
+                totalContributions: 1210
+                commitRank: Top 10%-15%
+                calendarData:
+                  - date: '2026-01-01'
+                    contributionCount: 3
+                    weekday: 4
+                mostActiveDay:
+                  name: Tuesday
+                  commits: 5
+                mostActiveMonth:
+                  name: March
+                  commits: 160
+                starsEarned: 42
+                topLanguages: [Go, Vue, Python]
+                mergeRequests:
+                  opened: 80
+                  merged: 61
+                  approved: 33
+                issues:
+                  opened: 25
+                  closed: 19
+                comments: 310
+                topProjects:
+                  - name: api
+                    pathWithNamespace: jdoe/api
+                    webUrl: https://gitlab.com/jdoe/api
+                    commits: 300
+        '400':
+          description: Missing or invalid username.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: username is required
+        '404':
+          description: User not found, or the account is blocked, banned, or deactivated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: user not found
+        '405':
+          description: Method other than GET or HEAD.
+          headers:
+            Allow:
+              description: Allowed methods.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: method not allowed
+        '502':
+          description: GitLab returned an unexpected error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: GitLab upstream error
+        '503':
+          description: GitLab rate limit reached (GitLab answered 429).
+          headers:
+            Retry-After:
+              description: Passed on from GitLab when present.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: GitLab rate limit reached, try again later
+        '504':
+          description: Collecting the stats took longer than 60 seconds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: GitLab took too long to respond
+  /healthz:
+    get:
+      tags: [meta]
+      operationId: getHealth
+      summary: Liveness check
+      responses:
+        '200':
+          description: The service is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+        '405':
+          description: Method other than GET or HEAD.
+  /openapi.yml:
+    get:
+      tags: [meta]
+      operationId: getOpenAPI
+      summary: This OpenAPI document
+      responses:
+        '200':
+          description: The spec as YAML.
+          content:
+            application/yaml:
+              schema:
+                type: string
+        '405':
+          description: Method other than GET or HEAD.
+  /docs:
+    get:
+      tags: [meta]
+      operationId: getDocs
+      summary: Interactive API reference (Scalar)
+      responses:
+        '200':
+          description: HTML page.
+          content:
+            text/html:
+              schema:
+                type: string
+        '405':
+          description: Method other than GET or HEAD.
+components:
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Human-readable message.
+    Stats:
+      type: object
+      required:
+        - year
+        - user
+        - longestStreak
+        - totalCommits
+        - totalContributions
+        - commitRank
+        - calendarData
+        - mostActiveDay
+        - mostActiveMonth
+        - starsEarned
+        - topLanguages
+        - mergeRequests
+        - issues
+        - comments
+        - topProjects
+      properties:
+        year:
+          type: integer
+          description: The configured year.
+        user:
+          $ref: '#/components/schemas/User'
+        longestStreak:
+          type: integer
+          description: Longest run of consecutive days with at least one contribution.
+        totalCommits:
+          type: integer
+          description: Sum of commit counts over push events. Bulk pushes over GitLab's limit add 0.
+        totalContributions:
+          type: integer
+          description: Sum of `calendarData[].contributionCount`.
+        commitRank:
+          type: string
+          description: Rough rank bucket based on `totalCommits`.
+          enum:
+            - Top 0.5%-1%
+            - Top 1%-3%
+            - Top 5%-10%
+            - Top 10%-15%
+            - Top 25%-30%
+            - Median 50%
+            - Bottom 30%
+        calendarData:
+          type: array
+          description: One entry per UTC day from January 1 to December 31, or to today for the current year.
+          items:
+            $ref: '#/components/schemas/Day'
+        mostActiveDay:
+          $ref: '#/components/schemas/Peak'
+          description: Busiest weekday; `commits` is the average contributions per occurrence of that weekday.
+        mostActiveMonth:
+          $ref: '#/components/schemas/Peak'
+          description: Busiest month; `commits` is its total contributions.
+        starsEarned:
+          type: integer
+          description: All-time stars across the user's personal-namespace projects.
+        topLanguages:
+          type: array
+          description: Up to 3 languages. Never null; empty when unknown.
+          maxItems: 3
+          items:
+            type: string
+        mergeRequests:
+          type: object
+          required: [opened, merged, approved]
+          properties:
+            opened:
+              type: integer
+              description: Merge requests opened. Also counts reopens, because GitLab reports both as `opened`.
+            merged:
+              type: integer
+              description: Merge requests merged (GitLab action `accepted`).
+            approved:
+              type: integer
+        issues:
+          type: object
+          required: [opened, closed]
+          description: Issues and work items.
+          properties:
+            opened:
+              type: integer
+              description: Issues opened. Also counts reopens, because GitLab reports both as `opened`.
+            closed:
+              type: integer
+        comments:
+          type: integer
+          description: Comments on any target (issues, merge requests, commits, diffs).
+        topProjects:
+          type: array
+          description: Up to 3 projects by commits pushed in the year. Never null.
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/TopProject'
+    User:
+      type: object
+      required: [username, name, avatarUrl, webUrl]
+      properties:
+        username:
+          type: string
+        name:
+          type: string
+        avatarUrl:
+          type: string
+        webUrl:
+          type: string
+    Day:
+      type: object
+      required: [date, contributionCount, weekday]
+      properties:
+        date:
+          type: string
+          format: date
+        contributionCount:
+          type: integer
+          description: Events that day, except project transfers.
+        weekday:
+          type: integer
+          minimum: 0
+          maximum: 6
+          description: 0 is Sunday.
+    Peak:
+      type: object
+      required: [name, commits]
+      description: '`{"name": "", "commits": 0}` when there is no activity.'
+      properties:
+        name:
+          type: string
+        commits:
+          type: integer
+    TopProject:
+      type: object
+      required: [name, pathWithNamespace, webUrl, commits]
+      properties:
+        name:
+          type: string
+        pathWithNamespace:
+          type: string
+        webUrl:
+          type: string
+        commits:
+          type: integer

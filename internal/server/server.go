@@ -44,6 +44,8 @@ func New(cfg config.Config) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	mux.HandleFunc("GET /openapi.yml", handleOpenAPI)
+	mux.HandleFunc("GET /docs", handleDocs)
 	return accessLog(cors(cfg.AllowedOrigins, mux))
 }
 

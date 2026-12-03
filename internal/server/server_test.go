@@ -227,3 +227,24 @@ func TestCORSRejectsUnknownOrigin(t *testing.T) {
 		t.Fatalf("status = %d, allow-origin = %q", rec.Code, rec.Header().Get("Access-Control-Allow-Origin"))
 	}
 }
+
+func TestDocsEndpoints(t *testing.T) {
+	handler, _ := newTestServer(t, nil)
+	tests := []struct {
+		path        string
+		contentType string
+		bodyPart    string
+	}{
+		{"/openapi.yml", "yaml", "openapi: 3.1.0"},
+		{"/docs", "text/html", "@scalar/api-reference"},
+	}
+	for _, tt := range tests {
+		rec := do(handler, http.MethodGet, tt.path)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), tt.contentType) {
+			t.Errorf("%s: status = %d, Content-Type = %q", tt.path, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if !strings.Contains(rec.Body.String(), tt.bodyPart) {
+			t.Errorf("%s: body lacks %q", tt.path, tt.bodyPart)
+		}
+	}
+}
