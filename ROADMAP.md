@@ -14,6 +14,8 @@
 
 ## Completed
 
+- [x] v0.1.2: fetch events concurrently so busy users stop hitting 504
+  ✅ 2026-12-04
 - [x] v0.1.1: fix v0.1.0 CI lint findings (errcheck, markdownlint)
   ✅ 2026-12-04
 - [x] Task 7: Containerize the API and write its README [milestone: 001] ✅ 2026-12-04
