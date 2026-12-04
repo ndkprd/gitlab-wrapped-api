@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -17,6 +18,8 @@ const (
 	perPage        = "100"
 	// shortcut: stops after 200 pages (20k items) to bound latency; raise it if real users hit the cap.
 	maxPages = 200
+	// maxInFlight caps concurrent requests per client so parallel paging stays gentle on GitLab.
+	maxInFlight = 10
 )
 
 // ErrNotFound means GitLab returned 404, or the looked-up user does not exist.
@@ -71,11 +74,17 @@ type Client struct {
 	baseURL string
 	token   string
 	http    *http.Client
+	slots   chan struct{}
 }
 
 // NewClient returns a client for the instance at baseURL (for example https://gitlab.com).
 func NewClient(baseURL, token string) *Client {
-	return &Client{baseURL: baseURL, token: token, http: &http.Client{Timeout: requestTimeout}}
+	return &Client{
+		baseURL: baseURL,
+		token:   token,
+		http:    &http.Client{Timeout: requestTimeout},
+		slots:   make(chan struct{}, maxInFlight),
+	}
 }
 
 // FindUser looks a user up by username (case-insensitive on GitLab's side).
@@ -91,12 +100,46 @@ func (c *Client) FindUser(ctx context.Context, username string) (User, error) {
 }
 
 // UserEvents returns the user's events strictly between the after and before dates.
+// Busy users have thousands of events, and GitLab serves them 100 per page, so the
+// range is split into calendar-month windows fetched concurrently. Events come back
+// grouped by month, oldest month first.
 func (c *Client) UserEvents(ctx context.Context, userID int64, after, before time.Time) ([]Event, error) {
-	query := url.Values{
-		"after":  {after.Format(time.DateOnly)},
-		"before": {before.Format(time.DateOnly)},
+	windows := monthWindows(after, before)
+	results := make([][]Event, len(windows))
+	err := parallel(ctx, len(windows), func(ctx context.Context, i int) error {
+		query := url.Values{
+			"after":  {windows[i][0].Format(time.DateOnly)},
+			"before": {windows[i][1].Format(time.DateOnly)},
+		}
+		var err error
+		results[i], err = getAll[Event](ctx, c, fmt.Sprintf("/users/%d/events", userID), query)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
-	return getAll[Event](ctx, c, fmt.Sprintf("/users/%d/events", userID), query)
+
+	events := []Event{}
+	for _, batch := range results {
+		events = append(events, batch...)
+	}
+	return events, nil
+}
+
+// monthWindows splits the exclusive range (after, before) into contiguous exclusive
+// [after, before] date pairs, one per calendar month touched.
+func monthWindows(after, before time.Time) [][2]time.Time {
+	var windows [][2]time.Time
+	for start := after; start.AddDate(0, 0, 1).Before(before); {
+		next := start.AddDate(0, 0, 1)
+		end := time.Date(next.Year(), next.Month()+1, 1, 0, 0, 0, 0, next.Location())
+		if end.After(before) {
+			end = before
+		}
+		windows = append(windows, [2]time.Time{start, end})
+		start = end.AddDate(0, 0, -1)
+	}
+	return windows
 }
 
 // UserProjects returns the user's personal-namespace projects, most recently active first.
@@ -119,23 +162,77 @@ func (c *Client) ProjectLanguages(ctx context.Context, id int64) (map[string]flo
 	return languages, err
 }
 
-// getAll follows X-Next-Page until the last page or maxPages.
+// getAll returns every page. When GitLab reports X-Total-Pages, pages after the first are
+// fetched concurrently; otherwise (over 10k items GitLab omits it) it follows X-Next-Page.
+// Either way it stops at maxPages.
 func getAll[T any](ctx context.Context, c *Client, path string, query url.Values) ([]T, error) {
-	items := []T{}
-	query.Set("per_page", perPage)
-	for page := 1; page <= maxPages; page++ {
-		query.Set("page", strconv.Itoa(page))
-		var batch []T
-		header, err := c.get(ctx, path, query, &batch)
+	pageQuery := func(page int) url.Values {
+		q := url.Values{}
+		for k, v := range query {
+			q[k] = v
+		}
+		q.Set("per_page", perPage)
+		q.Set("page", strconv.Itoa(page))
+		return q
+	}
+
+	var first []T
+	header, err := c.get(ctx, path, pageQuery(1), &first)
+	if err != nil {
+		return nil, err
+	}
+	items := append([]T{}, first...)
+
+	if total, err := strconv.Atoi(header.Get("X-Total-Pages")); err == nil {
+		total = min(total, maxPages)
+		if total < 2 {
+			return items, nil
+		}
+		pages := make([][]T, total-1)
+		err := parallel(ctx, total-1, func(ctx context.Context, i int) error {
+			_, err := c.get(ctx, path, pageQuery(i+2), &pages[i])
+			return err
+		})
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, batch...)
-		if header.Get("X-Next-Page") == "" {
-			break
+		for _, page := range pages {
+			items = append(items, page...)
 		}
+		return items, nil
+	}
+
+	for page := 2; page <= maxPages && header.Get("X-Next-Page") != ""; page++ {
+		var batch []T
+		if header, err = c.get(ctx, path, pageQuery(page), &batch); err != nil {
+			return nil, err
+		}
+		items = append(items, batch...)
 	}
 	return items, nil
+}
+
+// parallel runs fn for 0..n-1 concurrently and returns the first error, canceling the
+// rest. The first error is the cause; the others' cancellation errors are not reported.
+func parallel(ctx context.Context, n int, fn func(ctx context.Context, i int) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var (
+		wg       sync.WaitGroup
+		errOnce  sync.Once
+		firstErr error
+	)
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := fn(ctx, i); err != nil {
+				errOnce.Do(func() { firstErr = err; cancel() })
+			}
+		}()
+	}
+	wg.Wait()
+	return firstErr
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) (http.Header, error) {
@@ -150,6 +247,12 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 	req.Header.Set("PRIVATE-TOKEN", c.token)
 	req.Header.Set("Accept", "application/json")
 
+	select {
+	case c.slots <- struct{}{}:
+		defer func() { <-c.slots }()
+	case <-ctx.Done():
+		return nil, fmt.Errorf("gitlab: GET %s: %w", path, ctx.Err())
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("gitlab: GET %s: %w", path, err)

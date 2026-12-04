@@ -42,6 +42,11 @@ func (f *fakeGitLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = fmt.Fprint(w, `[{"id":1,"username":"jdoe","name":"Jane Doe","state":"active","avatar_url":"https://gitlab.test/a.png","web_url":"https://gitlab.test/jdoe"}]`)
 	case "/api/v4/users/1/events":
+		// Like GitLab, only the window holding the fixture dates (March) returns them.
+		if q := r.URL.Query(); q.Get("after") >= "2026-03-03" || q.Get("before") <= "2026-03-04" {
+			_, _ = fmt.Fprint(w, `[]`)
+			return
+		}
 		_, _ = fmt.Fprint(w, `[
 			{"action_name":"pushed to","project_id":10,"created_at":"2026-03-03T10:00:00Z","push_data":{"commit_count":5}},
 			{"action_name":"accepted","target_type":"MergeRequest","project_id":10,"created_at":"2026-03-04T10:00:00Z"}

@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -29,7 +31,7 @@ func TestUserEventsFollowsPagination(t *testing.T) {
 			t.Errorf("path = %q", r.URL.Path)
 		}
 		q := r.URL.Query()
-		if q.Get("after") != "2025-12-31" || q.Get("before") != "2027-01-01" || q.Get("per_page") != "100" {
+		if q.Get("after") != "2026-02-28" || q.Get("before") != "2026-04-01" || q.Get("per_page") != "100" {
 			t.Errorf("query = %v", q)
 		}
 		page, _ := strconv.Atoi(q.Get("page"))
@@ -39,8 +41,9 @@ func TestUserEventsFollowsPagination(t *testing.T) {
 		_, _ = fmt.Fprintf(w, `[{"action_name":"pushed to","project_id":%d,"created_at":"2026-03-01T10:00:00Z","push_data":{"commit_count":2}}]`, page)
 	})
 
-	after := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
-	before := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	// One calendar month, so all pages come from a single window.
+	after := time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC)
+	before := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 	events, err := client.UserEvents(context.Background(), 7, after, before)
 	if err != nil {
 		t.Fatalf("UserEvents() error = %v", err)
@@ -50,6 +53,75 @@ func TestUserEventsFollowsPagination(t *testing.T) {
 	}
 	if events[2].ProjectID != 3 || events[2].PushData.CommitCount != 2 {
 		t.Fatalf("events[2] = %+v", events[2])
+	}
+}
+
+func TestGetAllFetchesKnownPagesInOrder(t *testing.T) {
+	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		w.Header().Set("X-Total-Pages", "5")
+		_, _ = fmt.Fprintf(w, `[{"id":%d}]`, page)
+	})
+
+	projects, err := getAll[Project](context.Background(), client, "/users/7/projects", url.Values{})
+	if err != nil {
+		t.Fatalf("getAll() error = %v", err)
+	}
+	if len(projects) != 5 {
+		t.Fatalf("got %d projects, want 5", len(projects))
+	}
+	for i, p := range projects {
+		if p.ID != int64(i+1) {
+			t.Fatalf("projects[%d].ID = %d, want %d (page order)", i, p.ID, i+1)
+		}
+	}
+}
+
+func TestUserEventsSplitsYearIntoMonths(t *testing.T) {
+	var mu sync.Mutex
+	windows := map[string]bool{}
+	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		mu.Lock()
+		windows[q.Get("after")+".."+q.Get("before")] = true
+		mu.Unlock()
+		_, _ = fmt.Fprintf(w, `[{"action_name":"opened","created_at":"%sT10:00:00Z"}]`, q.Get("before"))
+	})
+
+	after := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
+	before := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	events, err := client.UserEvents(context.Background(), 7, after, before)
+	if err != nil {
+		t.Fatalf("UserEvents() error = %v", err)
+	}
+	if len(windows) != 12 || len(events) != 12 {
+		t.Fatalf("windows = %d, events = %d, want 12 and 12", len(windows), len(events))
+	}
+	for _, want := range []string{"2025-12-31..2026-02-01", "2026-01-31..2026-03-01", "2026-11-30..2027-01-01"} {
+		if !windows[want] {
+			t.Errorf("missing window %s in %v", want, windows)
+		}
+	}
+	if got := events[0].CreatedAt.Format(time.DateOnly); got != "2026-02-01" {
+		t.Errorf("first event from window ending %s, want January window first", got)
+	}
+}
+
+func TestUserEventsReturnsWindowError(t *testing.T) {
+	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("after") == "2026-05-31" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = fmt.Fprint(w, `[]`)
+	})
+
+	after := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
+	before := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	_, err := client.UserEvents(context.Background(), 7, after, before)
+	var upstream *UpstreamError
+	if !errors.As(err, &upstream) || upstream.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("err = %v, want 500 UpstreamError", err)
 	}
 }
 
